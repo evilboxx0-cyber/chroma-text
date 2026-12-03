@@ -1,0 +1,1363 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ChromaText — Bright Word Highlighter</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-base: #0a1210;
+      --bg-surface: rgba(19, 32, 28, 0.78);
+      --bg-surface-solid: #13201c;
+      --bg-elevated: rgba(27, 45, 39, 0.85);
+      --border-subtle: rgba(255, 255, 255, 0.08);
+      --border-strong: rgba(255, 255, 255, 0.16);
+      --text-primary: #f3f7f5;
+      --text-secondary: #9cb3aa;
+      --accent-glow: #34d399;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: var(--bg-base);
+      background-image:
+        radial-gradient(circle at 15% 10%, rgba(52, 211, 153, 0.14) 0%, transparent 42%),
+        radial-gradient(circle at 85% 20%, rgba(139, 92, 246, 0.12) 0%, transparent 45%),
+        radial-gradient(circle at 50% 95%, rgba(190, 242, 100, 0.08) 0%, transparent 50%);
+      color: var(--text-primary);
+      min-height: 100vh;
+      margin: 0;
+    }
+
+    .glass-card {
+      background: var(--bg-surface);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid var(--border-subtle);
+      box-shadow: 0 18px 45px rgba(0, 0, 0, 0.35);
+    }
+
+    /* Custom Range Slider */
+    input[type="range"].intensity-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 14px;
+      border-radius: 999px;
+      outline: none;
+      cursor: pointer;
+      background: linear-gradient(90deg, #34d399 0%, #a78bfa 50%, #bef264 100%);
+    }
+
+    input[type="range"].intensity-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      background: #ffffff;
+      border: 4px solid #0a1210;
+      box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.45), 0 4px 14px rgba(0, 0, 0, 0.5);
+      transition: transform 0.15s ease, box-shadow 0.15s ease;
+      cursor: grab;
+    }
+
+    input[type="range"].intensity-slider::-webkit-slider-thumb:hover {
+      transform: scale(1.12);
+    }
+
+    input[type="range"].intensity-slider::-webkit-slider-thumb:active {
+      cursor: grabbing;
+      transform: scale(1.05);
+    }
+
+    input[type="range"].intensity-slider::-moz-range-thumb {
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      background: #ffffff;
+      border: 4px solid #0a1210;
+      box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.45), 0 4px 14px rgba(0, 0, 0, 0.5);
+      cursor: grab;
+    }
+
+    /* Highlighted Word Tokens */
+    .word-token {
+      display: inline;
+      border-radius: 6px;
+      transition: background-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease, transform 0.15s ease;
+      cursor: pointer;
+      box-decoration-break: clone;
+      -webkit-box-decoration-break: clone;
+    }
+
+    .word-token.highlighted-pill {
+      padding: 2px 9px;
+      margin: 0 2px;
+      border-radius: 8px;
+      font-weight: 600;
+    }
+
+    .word-token.highlighted-underline {
+      padding: 1px 3px;
+      border-bottom-width: 3px;
+      border-bottom-style: solid;
+      border-radius: 3px 3px 1px 1px;
+      font-weight: 600;
+    }
+
+    .word-token.highlighted-text {
+      padding: 0 2px;
+      font-weight: 600;
+    }
+
+    .word-token:hover {
+      filter: brightness(1.08);
+    }
+
+    .word-token.active-selected {
+      outline: 2px solid #ffffff;
+      outline-offset: 2px;
+    }
+
+    @keyframes pulseWord {
+      0%, 100% { transform: scale(1); filter: brightness(1); }
+      50% { filter: brightness(1.35); box-shadow: 0 0 16px rgba(255, 255, 255, 0.45); }
+    }
+
+    .word-pulse {
+      animation: pulseWord 0.7s ease-in-out 2;
+    }
+
+    .highlight-line {
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .highlight-blank-line {
+      height: 0.85em;
+    }
+
+    .highlight-heading-line {
+      font-weight: 700;
+      font-size: 1.08em;
+      margin-top: 0.35em;
+      margin-bottom: 0.15em;
+    }
+
+    .highlight-list-line {
+      padding-left: 0.35em;
+    }
+
+    /* Custom Scrollbar */
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    ::-webkit-scrollbar-track {
+      background: rgba(255, 255, 255, 0.03);
+      border-radius: 999px;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.14);
+      border-radius: 999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(255, 255, 255, 0.24);
+    }
+  </style>
+</head>
+<body class="antialiased selection:bg-emerald-400/30 selection:text-white">
+  <div class="max-w-[1600px] mx-auto px-5 sm:px-8 lg:px-10 py-6 sm:py-8">
+    <!-- Top Header -->
+    <header class="flex flex-wrap items-center justify-between gap-4 mb-7">
+      <div class="flex items-center gap-4">
+        <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-emerald-400 via-teal-400 to-violet-500 flex items-center justify-center shadow-lg shadow-emerald-500/25">
+          <i data-lucide="sparkles" class="w-6 h-6 text-slate-950 stroke-[2.4]"></i>
+        </div>
+        <div>
+          <h1 class="text-2xl sm:text-3xl font-bold tracking-tight text-white leading-tight">ChromaText</h1>
+          <p class="text-sm sm:text-base text-emerald-200/75">Dynamic word highlighter with bright palettes &amp; importance intensity</p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2.5">
+        <button id="btnSampleTech" type="button" class="px-4 py-2.5 rounded-full text-sm font-semibold bg-white/5 hover:bg-white/10 text-emerald-200 border border-white/10 transition">
+          Tech Sample
+        </button>
+        <button id="btnSampleMeeting" type="button" class="px-4 py-2.5 rounded-full text-sm font-semibold bg-white/5 hover:bg-white/10 text-violet-200 border border-white/10 transition">
+          Notes Sample
+        </button>
+        <button id="btnSampleStory" type="button" class="px-4 py-2.5 rounded-full text-sm font-semibold bg-white/5 hover:bg-white/10 text-lime-200 border border-white/10 transition">
+          Creative Sample
+        </button>
+      </div>
+    </header>
+
+    <!-- Controls Bar: Intensity Slider + Bright Palettes -->
+    <section class="glass-card rounded-3xl p-5 sm:p-7 mb-7">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+        <!-- Intensity Slider -->
+        <div class="lg:col-span-4 space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <label for="intensitySlider" class="text-base font-bold text-white flex items-center gap-2">
+              <i data-lucide="sliders-horizontal" class="w-5 h-5 text-emerald-400"></i>
+              Highlight Intensity
+            </label>
+            <div class="flex items-center gap-2.5">
+              <span id="intensityTierBadge" class="px-3 py-1 rounded-full text-xs sm:text-sm font-semibold bg-emerald-400/15 text-emerald-300 border border-emerald-400/30">
+                Key Concepts
+              </span>
+              <span id="intensityValue" class="font-mono text-base sm:text-lg font-bold text-white min-w-[3.5rem] text-right">35%</span>
+            </div>
+          </div>
+
+          <input id="intensitySlider" type="range" min="0" max="100" value="35" class="intensity-slider" aria-label="Highlight Intensity" />
+
+          <div class="flex items-center justify-between text-xs sm:text-sm font-medium text-emerald-100/65">
+            <button type="button" data-preset="12" class="preset-btn hover:text-white transition">Important Words</button>
+            <button type="button" data-preset="50" class="preset-btn hover:text-white transition">Balanced</button>
+            <button type="button" data-preset="100" class="preset-btn hover:text-white transition">All Words</button>
+          </div>
+        </div>
+
+        <!-- Bright Color Palettes -->
+        <div class="lg:col-span-5 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <span class="text-base font-bold text-white flex items-center gap-2">
+              <i data-lucide="palette" class="w-5 h-5 text-violet-400"></i>
+              Bright Palette
+            </span>
+            <span id="activePaletteName" class="text-sm font-semibold text-emerald-200/80">Nexus Neon</span>
+          </div>
+          <div id="paletteGrid" class="flex flex-wrap gap-2.5"></div>
+        </div>
+
+        <!-- Style & Color Mode -->
+        <div class="lg:col-span-3 space-y-2.5">
+          <span class="text-base font-bold text-white flex items-center gap-2">
+            <i data-lucide="wand-2" class="w-5 h-5 text-lime-300"></i>
+            Style &amp; Mapping
+          </span>
+          <div class="flex flex-wrap gap-2.5">
+            <div class="inline-flex rounded-2xl bg-black/30 p-1.5 border border-white/10" role="group" aria-label="Highlight style">
+              <button type="button" data-style="pill" class="style-btn px-3.5 py-2 rounded-xl text-sm font-semibold transition">Pill</button>
+              <button type="button" data-style="underline" class="style-btn px-3.5 py-2 rounded-xl text-sm font-semibold transition">Underline</button>
+              <button type="button" data-style="text" class="style-btn px-3.5 py-2 rounded-xl text-sm font-semibold transition">Text</button>
+            </div>
+            <div class="inline-flex rounded-2xl bg-black/30 p-1.5 border border-white/10" role="group" aria-label="Color mapping">
+              <button type="button" data-mode="importance" class="mode-btn px-3.5 py-2 rounded-xl text-sm font-semibold transition">Importance</button>
+              <button type="button" data-mode="flow" class="mode-btn px-3.5 py-2 rounded-xl text-sm font-semibold transition">Flow</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Main Workspace: Input & Highlighted Output -->
+    <main class="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-7">
+      <!-- Left Column: Paste Text -->
+      <section class="lg:col-span-5 glass-card rounded-3xl p-5 sm:p-7 flex flex-col">
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+          <h2 class="text-base sm:text-lg font-bold text-white flex items-center gap-2.5">
+            <i data-lucide="file-text" class="w-5 h-5 text-emerald-400"></i>
+            Paste Your Text
+          </h2>
+          <div class="flex items-center gap-2">
+            <button id="btnPasteClipboard" type="button" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold bg-white/5 hover:bg-white/10 text-emerald-100 border border-white/10 transition">
+              <i data-lucide="clipboard-paste" class="w-4 h-4"></i>
+              Paste
+            </button>
+            <button id="btnClearText" type="button" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold bg-white/5 hover:bg-rose-500/20 hover:text-rose-200 hover:border-rose-400/30 text-slate-300 border border-white/10 transition">
+              <i data-lucide="trash-2" class="w-4 h-4"></i>
+              Clear
+            </button>
+          </div>
+        </div>
+
+        <textarea
+          id="textInput"
+          rows="16"
+          placeholder="Paste or type any article, notes, essay, or script here..."
+          class="w-full flex-1 min-h-[340px] lg:min-h-[500px] rounded-2xl bg-black/35 border border-white/10 focus:border-emerald-400/60 focus:ring-2 focus:ring-emerald-400/20 outline-none p-5 sm:p-6 text-base sm:text-lg leading-relaxed text-slate-100 placeholder-slate-500 resize-y transition"
+        ></textarea>
+
+        <div class="mt-4 flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm text-emerald-100/65">
+          <span id="inputStats">0 words · 0 characters</span>
+          <span>Live analysis runs locally in your browser</span>
+        </div>
+      </section>
+
+      <!-- Right Column: Highlighted Canvas -->
+      <section class="lg:col-span-7 glass-card rounded-3xl p-5 sm:p-7 flex flex-col">
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+          <div class="flex items-center gap-3">
+            <h2 class="text-base sm:text-lg font-bold text-white flex items-center gap-2.5">
+              <i data-lucide="highlighter" class="w-5 h-5 text-violet-400"></i>
+              Highlighted Output
+            </h2>
+            <span id="highlightedRatioBadge" class="px-3 py-1 rounded-full text-xs sm:text-sm font-semibold bg-violet-500/20 text-violet-200 border border-violet-400/30">
+              0 / 0 words
+            </span>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <button id="btnFocusMode" type="button" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold bg-violet-500/25 hover:bg-violet-500/40 text-violet-100 border border-violet-400/40 transition">
+              <i data-lucide="maximize-2" class="w-4 h-4"></i>
+              Focus View
+            </button>
+            <button id="btnCopyHtml" type="button" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold bg-emerald-400/15 hover:bg-emerald-400/25 text-emerald-200 border border-emerald-400/30 transition">
+              <i data-lucide="code-2" class="w-4 h-4"></i>
+              Copy HTML
+            </button>
+            <button id="btnCopyKeywords" type="button" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold bg-white/5 hover:bg-white/10 text-slate-200 border border-white/10 transition">
+              <i data-lucide="copy" class="w-4 h-4"></i>
+              Copy Top Words
+            </button>
+          </div>
+        </div>
+
+        <!-- Highlighted Text Display -->
+        <div
+          id="highlightedOutput"
+          class="flex-1 min-h-[340px] lg:min-h-[460px] max-h-[680px] overflow-y-auto rounded-2xl bg-black/30 border border-white/10 p-5 sm:p-7 text-base sm:text-lg leading-[2.1] text-slate-200 whitespace-pre-wrap break-words"
+        ></div>
+
+        <!-- Word Inspector + Top Keywords Bar -->
+        <div class="mt-5 pt-4 border-t border-white/10 space-y-3.5">
+          <div id="wordInspector" class="hidden rounded-2xl bg-white/5 border border-white/10 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-sm">
+            <div class="flex items-center gap-2.5">
+              <span class="text-slate-400">Selected:</span>
+              <span id="inspectorWord" class="font-bold text-white px-2.5 py-0.5 rounded-lg"></span>
+              <span id="inspectorReason" class="text-emerald-200/85"></span>
+            </div>
+            <div class="flex items-center gap-4 text-slate-300 font-mono">
+              <span id="inspectorScore">Score: 0</span>
+              <span id="inspectorFreq">Count: 0</span>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="text-sm font-semibold text-slate-300 mr-1">Top Important Words:</span>
+            <div id="topKeywordsContainer" class="flex flex-wrap gap-2"></div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Focused Big Screen Overlay -->
+  <div id="focusOverlay" class="hidden fixed inset-0 z-40 bg-[#070e0c]/95 backdrop-blur-xl flex flex-col">
+    <div class="border-b border-white/10 bg-black/30 px-4 sm:px-8 py-3.5">
+      <div class="max-w-5xl mx-auto flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-2.5">
+          <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-emerald-400 to-violet-500 flex items-center justify-center">
+            <i data-lucide="book-open" class="w-4 h-4 text-slate-950 stroke-[2.3]"></i>
+          </div>
+          <div>
+            <span class="text-sm font-bold text-white">Focus Reading View</span>
+            <span id="focusRatioBadge" class="ml-2 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-violet-500/20 text-violet-200 border border-violet-400/30">0 / 0 words</span>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-3">
+          <!-- Synced Intensity in Focus Mode -->
+          <div class="flex items-center gap-2 bg-white/5 border border-white/10 rounded-xl px-3 py-1.5">
+            <span class="text-xs font-medium text-emerald-200/80">Intensity</span>
+            <input id="focusIntensitySlider" type="range" min="0" max="100" value="35" class="intensity-slider !w-28 sm:!w-36 !h-2" aria-label="Focus Highlight Intensity" />
+            <span id="focusIntensityValue" class="font-mono text-xs font-bold text-white min-w-[2.4rem] text-right">35%</span>
+          </div>
+
+          <!-- Font Size Controls -->
+          <div class="inline-flex items-center gap-1 bg-white/5 border border-white/10 rounded-xl p-1">
+            <button id="btnFontSmaller" type="button" class="px-2 py-1 rounded-lg text-xs font-semibold text-slate-300 hover:text-white hover:bg-white/10 transition" title="Decrease text size">A-</button>
+            <span id="focusFontLabel" class="px-1.5 text-[11px] font-mono text-emerald-200/80">24px</span>
+            <button id="btnFontLarger" type="button" class="px-2 py-1 rounded-lg text-xs font-semibold text-slate-300 hover:text-white hover:bg-white/10 transition" title="Increase text size">A+</button>
+          </div>
+
+          <button id="btnCloseFocus" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-white/10 hover:bg-white/20 text-white border border-white/15 transition">
+            <i data-lucide="minimize-2" class="w-3.5 h-3.5"></i>
+            Exit Focus
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div class="flex-1 overflow-y-auto px-4 sm:px-8 py-8 sm:py-12">
+      <div
+        id="focusContent"
+        class="max-w-5xl mx-auto text-slate-100 leading-[2.05] whitespace-pre-wrap break-words"
+        style="font-size: 24px;"
+      ></div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="fixed bottom-5 right-5 z-50 pointer-events-none opacity-0 translate-y-2 transition-all duration-200">
+    <div class="px-4 py-2.5 rounded-xl bg-emerald-400 text-slate-950 font-semibold text-xs sm:text-sm shadow-xl flex items-center gap-2">
+      <i data-lucide="check-circle-2" class="w-4 h-4"></i>
+      <span id="toastMessage">Copied!</span>
+    </div>
+  </div>
+
+  <script>
+    // Curated Bright Color Palettes (each color paired with high-contrast text)
+    const PALETTES = [
+      {
+        id: 'nexus',
+        name: 'Nexus Neon',
+        colors: [
+          { bg: '#34D399', text: '#052016', label: 'Emerald Mint' },
+          { bg: '#A78BFA', text: '#160B30', label: 'Electric Violet' },
+          { bg: '#BEF264', text: '#182405', label: 'Acid Lime' },
+          { bg: '#38BDF8', text: '#051F2E', label: 'Sky Cyan' },
+          { bg: '#2DD4BF', text: '#04221F', label: 'Bright Teal' },
+          { bg: '#F472B6', text: '#290719', label: 'Neon Rose' },
+          { bg: '#FBBF24', text: '#261B02', label: 'Solar Amber' }
+        ]
+      },
+      {
+        id: 'solar',
+        name: 'Solar Pop',
+        colors: [
+          { bg: '#FF3E8A', text: '#FFFFFF', label: 'Hot Pink' },
+          { bg: '#FFE600', text: '#1F1B00', label: 'Sunburst' },
+          { bg: '#00E5FF', text: '#002229', label: 'Electric Cyan' },
+          { bg: '#FF9F1C', text: '#241300', label: 'Tangerine' },
+          { bg: '#B565FF', text: '#FFFFFF', label: 'Vivid Purple' },
+          { bg: '#39FF14', text: '#062400', label: 'Laser Green' },
+          { bg: '#FF5E5B', text: '#FFFFFF', label: 'Coral Pop' }
+        ]
+      },
+      {
+        id: 'candy',
+        name: 'Cyber Candy',
+        colors: [
+          { bg: '#00F5D4', text: '#00241E', label: 'Mint Aqua' },
+          { bg: '#FF2A85', text: '#FFFFFF', label: 'Neon Magenta' },
+          { bg: '#FEE440', text: '#241F00', label: 'Lemon Glow' },
+          { bg: '#00BBF9', text: '#001E2B', label: 'Cerulean' },
+          { bg: '#F15BB5', text: '#260318', label: 'Bubblegum' },
+          { bg: '#9B5DE5', text: '#FFFFFF', label: 'Cyber Grape' },
+          { bg: '#7AE582', text: '#07240A', label: 'Sour Apple' }
+        ]
+      },
+      {
+        id: 'tropical',
+        name: 'Tropical Prism',
+        colors: [
+          { bg: '#FF595E', text: '#FFFFFF', label: 'Coral Red' },
+          { bg: '#FFCA3A', text: '#241A00', label: 'Marigold' },
+          { bg: '#8AC926', text: '#121E02', label: 'Lime Green' },
+          { bg: '#3B9EFF', text: '#021933', label: 'Bright Cobalt' },
+          { bg: '#C77DFF', text: '#1E0433', label: 'Orchid' },
+          { bg: '#00E5C0', text: '#00241E', label: 'Lagoon Teal' },
+          { bg: '#FF8552', text: '#260D03', label: 'Papaya' }
+        ]
+      },
+      {
+        id: 'arcade',
+        name: 'Sunset Arcade',
+        colors: [
+          { bg: '#FFD93D', text: '#261E00', label: 'Arcade Gold' },
+          { bg: '#6BCB77', text: '#06210A', label: 'Bright Leaf' },
+          { bg: '#FF6B6B', text: '#290505', label: 'Flamingo' },
+          { bg: '#4D96FF', text: '#FFFFFF', label: 'Azure' },
+          { bg: '#FF922B', text: '#241000', label: 'Amber' },
+          { bg: '#CC5DE8', text: '#FFFFFF', label: 'Neon Plum' },
+          { bg: '#20C997', text: '#03241A', label: 'Pixel Mint' }
+        ]
+      },
+      {
+        id: 'citrus',
+        name: 'Electric Citrus',
+        colors: [
+          { bg: '#FFEA00', text: '#211E00', label: 'Volt Yellow' },
+          { bg: '#FF7B00', text: '#261200', label: 'Blaze Orange' },
+          { bg: '#00F59B', text: '#002416', label: 'Neon Mint' },
+          { bg: '#00D2FF', text: '#002029', label: 'Ice Blue' },
+          { bg: '#FF3D7F', text: '#FFFFFF', label: 'Punch Pink' },
+          { bg: '#B8FF00', text: '#182400', label: 'Zest Lime' },
+          { bg: '#9D6BFF', text: '#FFFFFF', label: 'Citrus Berry' }
+        ]
+      },
+      {
+        id: 'aurora',
+        name: 'Aurora Borealis',
+        colors: [
+          { bg: '#00FFCC', text: '#00241D', label: 'Aurora Mint' },
+          { bg: '#7B61FF', text: '#FFFFFF', label: 'Northern Violet' },
+          { bg: '#38BDF8', text: '#041E2B', label: 'Glacier Blue' },
+          { bg: '#A3E635', text: '#162403', label: 'Polar Lime' },
+          { bg: '#F472B6', text: '#290719', label: 'Dusk Rose' },
+          { bg: '#22D3EE', text: '#032024', label: 'Arctic Cyan' },
+          { bg: '#FACC15', text: '#241C00', label: 'Starlight' }
+        ]
+      },
+      {
+        id: 'synthwave',
+        name: 'Retro Synthwave',
+        colors: [
+          { bg: '#FF2E93', text: '#FFFFFF', label: 'Laser Pink' },
+          { bg: '#00F0FF', text: '#002226', label: 'Tron Cyan' },
+          { bg: '#FFE66D', text: '#241E00', label: 'Synth Gold' },
+          { bg: '#9D4EDD', text: '#FFFFFF', label: 'Ultraviolet' },
+          { bg: '#FF6B35', text: '#260C02', label: 'Outrun Coral' },
+          { bg: '#5CE1E6', text: '#042224', label: 'Grid Aqua' },
+          { bg: '#FF99C8', text: '#290717', label: 'Chrome Rose' }
+        ]
+      },
+      {
+        id: 'candyshop',
+        name: 'Candy Shop',
+        colors: [
+          { bg: '#FF6B9D', text: '#290512', label: 'Strawberry' },
+          { bg: '#FFD166', text: '#261C03', label: 'Banana' },
+          { bg: '#06D6A0', text: '#02241B', label: 'Spearmint' },
+          { bg: '#38B6FF', text: '#021C2B', label: 'Blue Raspberry' },
+          { bg: '#C77DFF', text: '#1E0533', label: 'Grape' },
+          { bg: '#FF9F68', text: '#261003', label: 'Peach' },
+          { bg: '#A0E85B', text: '#142404', label: 'Green Apple' }
+        ]
+      },
+      {
+        id: 'volcanic',
+        name: 'Volcanic Glow',
+        colors: [
+          { bg: '#FF4D4D', text: '#FFFFFF', label: 'Lava Red' },
+          { bg: '#FF9E00', text: '#261700', label: 'Magma Amber' },
+          { bg: '#FFD60A', text: '#241E00', label: 'Flare Yellow' },
+          { bg: '#00E5A3', text: '#002419', label: 'Jade Spark' },
+          { bg: '#FF5CA8', text: '#290516', label: 'Ember Rose' },
+          { bg: '#4CC9F0', text: '#032029', label: 'Geyser Blue' },
+          { bg: '#B5179E', text: '#FFFFFF', label: 'Obsidian Berry' }
+        ]
+      },
+      {
+        id: 'reef',
+        name: 'Oceanic Reef',
+        colors: [
+          { bg: '#00F5D4', text: '#00241E', label: 'Lagoon' },
+          { bg: '#00BBF9', text: '#001E2B', label: 'Reef Blue' },
+          { bg: '#72EFDD', text: '#052420', label: 'Seafoam' },
+          { bg: '#FFD166', text: '#241B03', label: 'Sunlit Sand' },
+          { bg: '#FF70A6', text: '#290514', label: 'Coral Anemone' },
+          { bg: '#A0C4FF', text: '#05152E', label: 'Wave Crest' },
+          { bg: '#CAFFBF', text: '#0B2406', label: 'Kelp Glow' }
+        ]
+      },
+      {
+        id: 'prism',
+        name: 'Prism Pastel',
+        colors: [
+          { bg: '#FF99C8', text: '#290717', label: 'Bright Blossom' },
+          { bg: '#FCF6BD', text: '#242204', label: 'Buttercream' },
+          { bg: '#D0F4DE', text: '#072412', label: 'Mint Cream' },
+          { bg: '#A9DEF9', text: '#051E2B', label: 'Sky Wash' },
+          { bg: '#E4C1F9', text: '#1F072E', label: 'Lavender Pop' },
+          { bg: '#FFD6A5', text: '#261503', label: 'Apricot' },
+          { bg: '#B5EAD7', text: '#062419', label: 'Pistachio' }
+        ]
+      }
+    ];
+
+    const STOPWORDS = new Set([
+      'a','about','above','after','again','against','all','am','an','and','any','are','as','at',
+      'be','because','been','before','being','below','between','both','but','by',
+      'can','could','did','do','does','doing','down','during',
+      'each','few','for','from','further',
+      'had','has','have','having','he','her','here','hers','herself','him','himself','his','how',
+      'i','if','in','into','is','it','its','itself',
+      'just','me','might','more','most','must','my','myself',
+      'no','nor','not','now','of','off','on','once','only','or','other','our','ours','ourselves','out','over','own',
+      'same','she','should','so','some','such',
+      'than','that','the','their','theirs','them','themselves','then','there','these','they','this','those','through','to','too',
+      'under','until','up','very',
+      'was','we','were','what','when','where','which','while','who','whom','why','will','with','would',
+      'you','your','yours','yourself','yourselves'
+    ]);
+
+    const SAMPLES = {
+      tech: `Artificial intelligence and real-time analytics are transforming how modern financial platforms operate. NexusBank processed $22,350.50 in automated savings transfers this quarter, reducing manual reconciliation errors by 42%.\n\nBy combining neural keyword extraction with bright visual hierarchies, teams can scan dense product specs, quarterly revenue reports, and engineering postmortems in seconds instead of minutes.`,
+      meeting: `Q4 Product Sync — December 3, 2026\n\n1. Launch ChromaText v2.0 with adaptive color intensity and five high-contrast neon palettes.\n2. Prioritize mobile responsiveness for narrow sidebars and touch sliders.\n3. Finalize benchmark metrics with Elena and Marcus before Friday's stakeholder review at 11:00 AM.`,
+      story: `At midnight, the glass conservatory above Kyoto glowed with emerald lanterns and violet reflections. Clara unfolded the weathered brass compass, tracing three shimmering constellations across the copper map while distant thunder rolled over the cedar hills.`
+    };
+
+    const state = {
+      text: SAMPLES.tech,
+      intensity: 35,
+      paletteId: 'nexus',
+      style: 'pill', // 'pill' | 'underline' | 'text'
+      mode: 'importance', // 'importance' | 'flow'
+      selectedTokenIndex: null,
+      tokens: [],
+      topKeywords: [],
+      focusOpen: false,
+      focusFontSize: 24
+    };
+
+    // DOM Elements
+    const textInput = document.getElementById('textInput');
+    const intensitySlider = document.getElementById('intensitySlider');
+    const intensityValue = document.getElementById('intensityValue');
+    const intensityTierBadge = document.getElementById('intensityTierBadge');
+    const paletteGrid = document.getElementById('paletteGrid');
+    const activePaletteName = document.getElementById('activePaletteName');
+    const highlightedOutput = document.getElementById('highlightedOutput');
+    const highlightedRatioBadge = document.getElementById('highlightedRatioBadge');
+    const inputStats = document.getElementById('inputStats');
+    const topKeywordsContainer = document.getElementById('topKeywordsContainer');
+    const wordInspector = document.getElementById('wordInspector');
+    const inspectorWord = document.getElementById('inspectorWord');
+    const inspectorReason = document.getElementById('inspectorReason');
+    const inspectorScore = document.getElementById('inspectorScore');
+    const inspectorFreq = document.getElementById('inspectorFreq');
+    const focusOverlay = document.getElementById('focusOverlay');
+    const focusContent = document.getElementById('focusContent');
+    const focusRatioBadge = document.getElementById('focusRatioBadge');
+    const focusIntensitySlider = document.getElementById('focusIntensitySlider');
+    const focusIntensityValue = document.getElementById('focusIntensityValue');
+    const focusFontLabel = document.getElementById('focusFontLabel');
+    const toast = document.getElementById('toast');
+    const toastMessage = document.getElementById('toastMessage');
+
+    let toastTimer = null;
+
+    function showToast(msg) {
+      toastMessage.textContent = msg;
+      toast.classList.remove('opacity-0', 'translate-y-2');
+      toast.classList.add('opacity-100', 'translate-y-0');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        toast.classList.remove('opacity-100', 'translate-y-0');
+        toast.classList.add('opacity-0', 'translate-y-2');
+      }, 2200);
+    }
+
+    function getActivePalette() {
+      return PALETTES.find(p => p.id === state.paletteId) || PALETTES[0];
+    }
+
+    // Convert rich HTML copied from ChatGPT/webpages into cleanly spaced text
+    function htmlToStructuredText(html) {
+      const doc = new DOMParser().parseFromString(html, 'text/html');
+      const lines = [];
+
+      function walk(node, listType = null, listIndex = 0) {
+        if (node.nodeType === Node.TEXT_NODE) {
+          return node.textContent;
+        }
+        if (node.nodeType !== Node.ELEMENT_NODE) return '';
+
+        const tag = node.tagName.toLowerCase();
+        if (tag === 'script' || tag === 'style') return '';
+        if (tag === 'br') return '\n';
+        if (tag === 'hr') return '\n---\n';
+
+        if (tag === 'ul' || tag === 'ol') {
+          let idx = 1;
+          let out = '\n';
+          Array.from(node.children).forEach(child => {
+            if (child.tagName && child.tagName.toLowerCase() === 'li') {
+              out += walk(child, tag, idx++) + '\n';
+            } else {
+              out += walk(child, listType, listIndex);
+            }
+          });
+          return out + '\n';
+        }
+
+        if (tag === 'li') {
+          const prefix = listType === 'ol' ? `${listIndex}. ` : '• ';
+          let inner = '';
+          Array.from(node.childNodes).forEach(c => {
+            inner += walk(c, listType, listIndex);
+          });
+          return prefix + inner.replace(/^\n+|\n+$/g, '').replace(/\n{2,}/g, '\n');
+        }
+
+        let inner = '';
+        Array.from(node.childNodes).forEach(c => {
+          inner += walk(c, listType, listIndex);
+        });
+
+        const blockTags = new Set(['p', 'div', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'blockquote', 'pre', 'section', 'article', 'tr']);
+        if (blockTags.has(tag)) {
+          const trimmed = inner.replace(/^\n+|\n+$/g, '');
+          if (!trimmed) return '';
+          if (tag === 'pre') return '\n' + trimmed + '\n\n';
+          return '\n' + trimmed + '\n\n';
+        }
+        return inner;
+      }
+
+      const raw = walk(doc.body);
+      return raw
+        .replace(/\r\n/g, '\n')
+        .replace(/\u00a0/g, ' ')
+        .replace(/[ \t]+\n/g, '\n')
+        .replace(/\n{3,}/g, '\n\n')
+        .trim();
+    }
+
+    // Deterministic hash in [0, 1) so tie-breaking & color spread work evenly across the whole text
+    function wordHash(str) {
+      let h = 2166136261;
+      for (let i = 0; i < str.length; i++) {
+        h ^= str.charCodeAt(i);
+        h = Math.imul(h, 16777619);
+      }
+      return ((h >>> 0) % 10000) / 10000;
+    }
+
+    // Analyze text and score every word from 0.01 to 1.0
+    function analyzeText(rawText) {
+      if (!rawText) return { tokens: [], wordCount: 0, topKeywords: [] };
+
+      // Split preserving whitespace and punctuation cleanly
+      const parts = rawText.split(/(\s+)/);
+      const wordEntries = [];
+      const freqMap = new Map();
+
+      // First pass: extract clean words & frequencies
+      parts.forEach((part, idx) => {
+        if (/^\s+$/.test(part) || part === '') return;
+        const clean = part.replace(/^[^\p{L}\p{N}$%]+|[^\p{L}\p{N}%]+$/gu, '');
+        const lower = clean.toLowerCase();
+        if (lower) {
+          freqMap.set(lower, (freqMap.get(lower) || 0) + 1);
+        }
+        wordEntries.push({ idx, raw: part, clean, lower });
+      });
+
+      const totalWords = wordEntries.length;
+      if (totalWords === 0) return { tokens: [], wordCount: 0, topKeywords: [] };
+
+      // Second pass: compute importance score (0..1)
+      let isSentenceStart = true;
+      const scoredWords = [];
+
+      parts.forEach((part, idx) => {
+        if (/^\s+$/.test(part) || part === '') {
+          scoredWords.push({ isSpace: true, raw: part });
+          return;
+        }
+
+        const clean = part.replace(/^[^\p{L}\p{N}$%]+|[^\p{L}\p{N}%]+$/gu, '');
+        const lower = clean.toLowerCase();
+        const freq = freqMap.get(lower) || 1;
+
+        let score = 0;
+        let reason = 'Common word';
+
+        if (!clean) {
+          score = 0.05;
+          reason = 'Punctuation';
+        } else if (STOPWORDS.has(lower)) {
+          // Stopwords stay low (0.04 - 0.17) with hash jitter so they light up evenly across the text
+          score = 0.04 + Math.min(0.09, clean.length * 0.015) + wordHash(lower) * 0.04;
+          reason = 'Stopword / connector';
+        } else {
+          let base = 0.38;
+          const reasons = [];
+
+          // Numbers, currency, percentages
+          if (/\d/.test(clean) || /[$%€£₹]/.test(part)) {
+            base += 0.34;
+            reasons.push('Numeric / Metric');
+          }
+
+          // Proper noun / Acronym / Capitalized mid-sentence
+          if (/^[A-Z]{2,}$/.test(clean)) {
+            base += 0.30;
+            reasons.push('Acronym');
+          } else if (!isSentenceStart && /^[A-Z]/.test(clean)) {
+            base += 0.26;
+            reasons.push('Proper noun');
+          }
+
+          // Word length bonus (longer words carry more semantic weight)
+          if (clean.length >= 9) {
+            base += 0.22;
+            reasons.push('Long content word');
+          } else if (clean.length >= 6) {
+            base += 0.14;
+            reasons.push('Key term');
+          } else if (clean.length <= 3) {
+            base -= 0.10;
+          }
+
+          // Hyphenated or compound technical terms
+          if (/[-_]/.test(clean)) {
+            base += 0.12;
+            reasons.push('Compound term');
+          }
+
+          // Moderate frequency boost (repeated topic words)
+          if (freq >= 2 && totalWords > 15) {
+            base += Math.min(0.14, (freq - 1) * 0.05);
+            reasons.push(`Repeated (${freq}x)`);
+          }
+
+          const jitter = wordHash(lower) * 0.05;
+          score = Math.max(0.18, Math.min(1.0, base + jitter));
+          reason = reasons.length ? reasons.join(' · ') : 'Content word';
+        }
+
+        isSentenceStart = /[.!?]\s*$/.test(part);
+
+        scoredWords.push({
+          isSpace: false,
+          raw: part,
+          clean,
+          lower,
+          freq,
+          score,
+          reason
+        });
+      });
+
+      // Rank non-space tokens to support smooth percentile-based slider cutoff
+      const nonSpace = scoredWords.filter(t => !t.isSpace);
+      const sortedByScore = [...nonSpace].sort((a, b) => {
+        const diff = b.score - a.score;
+        if (Math.abs(diff) > 0.0001) return diff;
+        return wordHash(b.lower) - wordHash(a.lower);
+      });
+      sortedByScore.forEach((token, rank) => {
+        // percentileRank: 0 = most important word, 1 = least important word
+        token.rank = rank;
+        token.percentile = nonSpace.length > 1 ? rank / (nonSpace.length - 1) : 0;
+      });
+
+      // Collect unique top keywords
+      const seenKw = new Set();
+      const topKeywords = [];
+      for (const t of sortedByScore) {
+        if (!t.clean || STOPWORDS.has(t.lower) || seenKw.has(t.lower)) continue;
+        seenKw.add(t.lower);
+        topKeywords.push(t);
+        if (topKeywords.length >= 8) break;
+      }
+
+      return {
+        tokens: scoredWords,
+        wordCount: nonSpace.length,
+        topKeywords
+      };
+    }
+
+    function getIntensityLabel(val) {
+      if (val === 0) return 'None';
+      if (val <= 20) return 'Top Important';
+      if (val <= 45) return 'Key Concepts';
+      if (val <= 75) return 'Content Words';
+      if (val < 100) return 'Almost All';
+      return 'All Words';
+    }
+
+    function renderPalettes() {
+      paletteGrid.innerHTML = '';
+      PALETTES.forEach(p => {
+        const isActive = p.id === state.paletteId;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.title = p.name;
+        btn.className = `flex items-center gap-1.5 px-3.5 py-2.5 rounded-2xl border transition ${
+          isActive
+            ? 'bg-white/15 border-white/50 shadow-md scale-[1.03]'
+            : 'bg-black/30 border-white/10 hover:border-white/25'
+        }`;
+
+        p.colors.forEach(c => {
+          const dot = document.createElement('span');
+          dot.className = 'w-4 h-4 rounded-full';
+          dot.style.backgroundColor = c.bg;
+          btn.appendChild(dot);
+        });
+
+        btn.addEventListener('click', () => {
+          state.paletteId = p.id;
+          activePaletteName.textContent = p.name;
+          updateSliderTrack();
+          renderPalettes();
+          renderOutput();
+        });
+
+        paletteGrid.appendChild(btn);
+      });
+    }
+
+    function updateSliderTrack() {
+      const palette = getActivePalette();
+      const c1 = palette.colors[0].bg;
+      const c2 = palette.colors[1].bg;
+      const c3 = palette.colors[2].bg;
+      const grad = `linear-gradient(90deg, ${c1} 0%, ${c2} 50%, ${c3} 100%)`;
+      intensitySlider.style.background = grad;
+      focusIntensitySlider.style.background = grad;
+    }
+
+    function updateModeAndStyleButtons() {
+      document.querySelectorAll('.style-btn').forEach(btn => {
+        const active = btn.dataset.style === state.style;
+        btn.className = `style-btn px-3.5 py-2 rounded-xl text-sm font-semibold transition ${
+          active ? 'bg-emerald-400 text-slate-950 font-semibold' : 'text-slate-300 hover:text-white'
+        }`;
+      });
+      document.querySelectorAll('.mode-btn').forEach(btn => {
+        const active = btn.dataset.mode === state.mode;
+        btn.className = `mode-btn px-3.5 py-2 rounded-xl text-sm font-semibold transition ${
+          active ? 'bg-violet-400 text-slate-950 font-semibold' : 'text-slate-300 hover:text-white'
+        }`;
+      });
+    }
+
+    function getColorForToken(token, palette, highlightIndex, targetHighlightCount) {
+      const colors = palette.colors;
+      if (state.mode === 'flow') {
+        return colors[highlightIndex % colors.length];
+      }
+      // Position-independent 7-color mapping: top-tier keywords get accent 0, others spread across all 7 colors via deterministic wordHash
+      if (token.score >= 0.80) return colors[0];
+      const h = wordHash(token.lower);
+      const idx = Math.min(colors.length - 1, Math.floor(h * colors.length));
+      return colors[idx];
+    }
+
+    function renderOutput() {
+      const analysis = analyzeText(state.text);
+      state.tokens = analysis.tokens;
+      state.topKeywords = analysis.topKeywords;
+
+      const totalWords = analysis.wordCount;
+      const charCount = state.text.length;
+      inputStats.textContent = `${totalWords} word${totalWords === 1 ? '' : 's'} · ${charCount} character${charCount === 1 ? '' : 's'}`;
+
+      intensityValue.textContent = `${state.intensity}%`;
+      intensityTierBadge.textContent = getIntensityLabel(state.intensity);
+
+      if (totalWords === 0) {
+        highlightedOutput.innerHTML = '<span class="text-slate-500 italic">Paste or type some text on the left to see bright word highlights appear here...</span>';
+        highlightedRatioBadge.textContent = '0 / 0 words';
+        topKeywordsContainer.innerHTML = '<span class="text-xs text-slate-500">No keywords yet</span>';
+        wordInspector.classList.add('hidden');
+        return;
+      }
+
+      const palette = getActivePalette();
+      const targetHighlightCount = state.intensity === 0
+        ? 0
+        : state.intensity === 100
+          ? totalWords
+          : Math.max(1, Math.round((state.intensity / 100) * totalWords));
+
+      let highlightedCount = 0;
+      let flowIdx = 0;
+      const fragment = document.createDocumentFragment();
+
+      function createLineDiv(lineTextSample) {
+        const div = document.createElement('div');
+        div.className = 'highlight-line';
+        const trimmed = lineTextSample.trim();
+        if (/^#{1,6}\s+/.test(trimmed)) {
+          div.classList.add('highlight-heading-line');
+        } else if (/^(?:[-*•]|\d+[.)])\s+/.test(trimmed)) {
+          div.classList.add('highlight-list-line');
+        }
+        return div;
+      }
+
+      // Group tokens into explicit lines so spacing, indentation, and blank lines render faithfully
+      const lines = [[]];
+      analysis.tokens.forEach((token, idx) => {
+        if (token.isSpace && token.raw.includes('\n')) {
+          const normalized = token.raw.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+          const segs = normalized.split('\n');
+          segs.forEach((seg, sIdx) => {
+            if (seg) {
+              lines[lines.length - 1].push({ isSpace: true, raw: seg });
+            }
+            if (sIdx < segs.length - 1) {
+              lines.push([]);
+            }
+          });
+        } else {
+          lines[lines.length - 1].push({ ...token, origIdx: idx });
+        }
+      });
+
+      lines.forEach((lineTokens) => {
+        const lineText = lineTokens.map(t => t.raw).join('');
+        if (!lineText.trim()) {
+          const blank = document.createElement('div');
+          blank.className = 'highlight-blank-line';
+          fragment.appendChild(blank);
+          return;
+        }
+
+        const lineDiv = createLineDiv(lineText);
+
+        lineTokens.forEach((token) => {
+          if (token.isSpace) {
+            lineDiv.appendChild(document.createTextNode(token.raw.replace(/\t/g, '    ')));
+            return;
+          }
+
+          const idx = token.origIdx;
+          const isHighlighted = state.intensity === 100 || (state.intensity > 0 && token.rank < targetHighlightCount);
+          const span = document.createElement('span');
+          span.textContent = token.raw;
+          span.dataset.tokenIdx = idx;
+          span.dataset.cleanLower = token.lower;
+
+          if (isHighlighted) {
+            highlightedCount++;
+            const colorObj = getColorForToken(token, palette, flowIdx++, targetHighlightCount);
+            token.assignedColor = colorObj;
+
+            if (state.style === 'pill') {
+              span.className = 'word-token highlighted-pill';
+              span.style.backgroundColor = colorObj.bg;
+              span.style.color = colorObj.text;
+            } else if (state.style === 'underline') {
+              span.className = 'word-token highlighted-underline';
+              span.style.borderBottomColor = colorObj.bg;
+              span.style.backgroundColor = `${colorObj.bg}22`;
+              span.style.color = '#ffffff';
+            } else {
+              span.className = 'word-token highlighted-text';
+              span.style.color = colorObj.bg;
+            }
+          } else {
+            token.assignedColor = null;
+            span.className = 'word-token text-slate-300/80 hover:text-white';
+          }
+
+          if (state.selectedTokenIndex === idx) {
+            span.classList.add('active-selected');
+          }
+
+          span.addEventListener('click', () => {
+            state.selectedTokenIndex = idx;
+            showWordInspector(token);
+            renderOutput();
+          });
+
+          lineDiv.appendChild(span);
+        });
+
+        fragment.appendChild(lineDiv);
+      });
+
+      highlightedOutput.innerHTML = '';
+      highlightedOutput.appendChild(fragment);
+
+      const pct = Math.round((highlightedCount / totalWords) * 100);
+      const ratioText = `${highlightedCount} / ${totalWords} words (${pct}%)`;
+      highlightedRatioBadge.textContent = ratioText;
+      focusRatioBadge.textContent = ratioText;
+      focusIntensitySlider.value = state.intensity;
+      focusIntensityValue.textContent = `${state.intensity}%`;
+      if (state.focusOpen) {
+        focusContent.innerHTML = highlightedOutput.innerHTML;
+      }
+
+      // Render Top Keywords chips
+      topKeywordsContainer.innerHTML = '';
+      analysis.topKeywords.forEach((kw, kIdx) => {
+        const chipColor = palette.colors[kIdx % palette.colors.length];
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'px-3.5 py-1.5 rounded-full text-sm font-semibold transition hover:scale-105';
+        btn.style.backgroundColor = `${chipColor.bg}26`;
+        btn.style.color = chipColor.bg;
+        btn.style.border = `1px solid ${chipColor.bg}66`;
+        btn.textContent = kw.clean;
+        btn.title = `Click to locate "${kw.clean}"`;
+
+        btn.addEventListener('click', () => {
+          const matches = highlightedOutput.querySelectorAll(`[data-clean-lower="${CSS.escape(kw.lower)}"]`);
+          if (matches.length) {
+            matches[0].scrollIntoView({ behavior: 'smooth', block: 'center' });
+            matches.forEach(el => {
+              el.classList.remove('word-pulse');
+              void el.offsetWidth;
+              el.classList.add('word-pulse');
+            });
+          }
+        });
+
+        topKeywordsContainer.appendChild(btn);
+      });
+    }
+
+    function showWordInspector(token) {
+      wordInspector.classList.remove('hidden');
+      const palette = getActivePalette();
+      const color = token.assignedColor || palette.colors[0];
+      inspectorWord.textContent = token.clean || token.raw;
+      inspectorWord.style.backgroundColor = color.bg;
+      inspectorWord.style.color = color.text;
+      inspectorReason.textContent = token.reason;
+      inspectorScore.textContent = `Importance: ${Math.round(token.score * 100)}/100`;
+      inspectorFreq.textContent = `Occurrences: ${token.freq}`;
+    }
+
+    function copyToClipboard(text, successMsg) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(() => showToast(successMsg)).catch(() => fallbackCopy(text, successMsg));
+      } else {
+        fallbackCopy(text, successMsg);
+      }
+    }
+
+    function fallbackCopy(text, successMsg) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        showToast(successMsg);
+      } catch (e) {
+        showToast('Copy failed — please copy manually');
+      }
+      document.body.removeChild(ta);
+    }
+
+    // Event Listeners
+    textInput.addEventListener('paste', (e) => {
+      const cd = e.clipboardData;
+      if (!cd) return;
+      const html = cd.getData('text/html');
+      const plain = cd.getData('text/plain');
+      // If rich HTML with block structure (like copying directly from ChatGPT), preserve its paragraphs, headings & lists
+      if (html && /<(?:p|h[1-6]|ul|ol|li|br|pre|blockquote)\b/i.test(html)) {
+        const structured = htmlToStructuredText(html);
+        if (structured) {
+          e.preventDefault();
+          const start = textInput.selectionStart ?? textInput.value.length;
+          const end = textInput.selectionEnd ?? textInput.value.length;
+          const nextVal = textInput.value.slice(0, start) + structured + textInput.value.slice(end);
+          textInput.value = nextVal;
+          const cursor = start + structured.length;
+          textInput.setSelectionRange(cursor, cursor);
+          state.text = nextVal;
+          state.selectedTokenIndex = null;
+          wordInspector.classList.add('hidden');
+          renderOutput();
+          return;
+        }
+      }
+      if (plain && /\r/.test(plain)) {
+        e.preventDefault();
+        const normalized = plain.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+        const start = textInput.selectionStart ?? textInput.value.length;
+        const end = textInput.selectionEnd ?? textInput.value.length;
+        const nextVal = textInput.value.slice(0, start) + normalized + textInput.value.slice(end);
+        textInput.value = nextVal;
+        const cursor = start + normalized.length;
+        textInput.setSelectionRange(cursor, cursor);
+        state.text = nextVal;
+        state.selectedTokenIndex = null;
+        wordInspector.classList.add('hidden');
+        renderOutput();
+      }
+    });
+
+    textInput.addEventListener('input', (e) => {
+      state.text = e.target.value;
+      state.selectedTokenIndex = null;
+      wordInspector.classList.add('hidden');
+      renderOutput();
+    });
+
+    intensitySlider.addEventListener('input', (e) => {
+      state.intensity = Number(e.target.value);
+      renderOutput();
+    });
+
+    document.querySelectorAll('.preset-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.intensity = Number(btn.dataset.preset);
+        intensitySlider.value = state.intensity;
+        renderOutput();
+      });
+    });
+
+    document.querySelectorAll('.style-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.style = btn.dataset.style;
+        updateModeAndStyleButtons();
+        renderOutput();
+      });
+    });
+
+    document.querySelectorAll('.mode-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.mode = btn.dataset.mode;
+        updateModeAndStyleButtons();
+        renderOutput();
+      });
+    });
+
+    document.getElementById('btnSampleTech').addEventListener('click', () => {
+      state.text = SAMPLES.tech;
+      textInput.value = state.text;
+      state.selectedTokenIndex = null;
+      wordInspector.classList.add('hidden');
+      renderOutput();
+    });
+
+    document.getElementById('btnSampleMeeting').addEventListener('click', () => {
+      state.text = SAMPLES.meeting;
+      textInput.value = state.text;
+      state.selectedTokenIndex = null;
+      wordInspector.classList.add('hidden');
+      renderOutput();
+    });
+
+    document.getElementById('btnSampleStory').addEventListener('click', () => {
+      state.text = SAMPLES.story;
+      textInput.value = state.text;
+      state.selectedTokenIndex = null;
+      wordInspector.classList.add('hidden');
+      renderOutput();
+    });
+
+    document.getElementById('btnClearText').addEventListener('click', () => {
+      state.text = '';
+      textInput.value = '';
+      state.selectedTokenIndex = null;
+      wordInspector.classList.add('hidden');
+      renderOutput();
+      textInput.focus();
+    });
+
+    document.getElementById('btnPasteClipboard').addEventListener('click', async () => {
+      try {
+        if (navigator.clipboard && navigator.clipboard.read) {
+          try {
+            const items = await navigator.clipboard.read();
+            for (const item of items) {
+              if (item.types.includes('text/html')) {
+                const blob = await item.getType('text/html');
+                const html = await blob.text();
+                if (html && /<(?:p|h[1-6]|ul|ol|li|br|pre|blockquote)\b/i.test(html)) {
+                  const structured = htmlToStructuredText(html);
+                  if (structured) {
+                    state.text = structured;
+                    textInput.value = structured;
+                    state.selectedTokenIndex = null;
+                    renderOutput();
+                    showToast('Formatted text pasted!');
+                    return;
+                  }
+                }
+              }
+            }
+          } catch (_) {}
+        }
+        if (navigator.clipboard && navigator.clipboard.readText) {
+          const clip = await navigator.clipboard.readText();
+          if (clip) {
+            const normalized = clip.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+            state.text = normalized;
+            textInput.value = normalized;
+            state.selectedTokenIndex = null;
+            renderOutput();
+            showToast('Text pasted from clipboard!');
+            return;
+          }
+        }
+        textInput.focus();
+        showToast('Press Ctrl+V / Cmd+V in the box to paste');
+      } catch (err) {
+        textInput.focus();
+        showToast('Press Ctrl+V / Cmd+V in the box to paste');
+      }
+    });
+
+    document.getElementById('btnCopyHtml').addEventListener('click', () => {
+      const htmlSnippet = highlightedOutput.innerHTML;
+      copyToClipboard(htmlSnippet, 'Highlighted HTML copied!');
+    });
+
+    document.getElementById('btnCopyKeywords').addEventListener('click', () => {
+      const words = state.topKeywords.map(k => k.clean).join(', ');
+      if (!words) {
+        showToast('No keywords to copy');
+        return;
+      }
+      copyToClipboard(words, 'Top keywords copied!');
+    });
+
+    function openFocusMode() {
+      state.focusOpen = true;
+      focusContent.style.fontSize = `${state.focusFontSize}px`;
+      focusFontLabel.textContent = `${state.focusFontSize}px`;
+      focusOverlay.classList.remove('hidden');
+      document.body.classList.add('overflow-hidden');
+      renderOutput();
+    }
+
+    function closeFocusMode() {
+      state.focusOpen = false;
+      focusOverlay.classList.add('hidden');
+      document.body.classList.remove('overflow-hidden');
+    }
+
+    document.getElementById('btnFocusMode').addEventListener('click', openFocusMode);
+    document.getElementById('btnCloseFocus').addEventListener('click', closeFocusMode);
+
+    focusIntensitySlider.addEventListener('input', (e) => {
+      state.intensity = Number(e.target.value);
+      intensitySlider.value = state.intensity;
+      renderOutput();
+    });
+
+    document.getElementById('btnFontSmaller').addEventListener('click', () => {
+      state.focusFontSize = Math.max(16, state.focusFontSize - 2);
+      focusContent.style.fontSize = `${state.focusFontSize}px`;
+      focusFontLabel.textContent = `${state.focusFontSize}px`;
+    });
+
+    document.getElementById('btnFontLarger').addEventListener('click', () => {
+      state.focusFontSize = Math.min(42, state.focusFontSize + 2);
+      focusContent.style.fontSize = `${state.focusFontSize}px`;
+      focusFontLabel.textContent = `${state.focusFontSize}px`;
+    });
+
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && state.focusOpen) {
+        closeFocusMode();
+      }
+    });
+
+    // Init
+    window.addEventListener('DOMContentLoaded', () => {
+      textInput.value = state.text;
+      intensitySlider.value = state.intensity;
+      updateSliderTrack();
+      renderPalettes();
+      updateModeAndStyleButtons();
+      renderOutput();
+      if (window.lucide) {
+        lucide.createIcons();
+      }
+    });
+  </script>
+</body>
+</html>
