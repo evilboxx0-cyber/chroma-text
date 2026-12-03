@@ -158,6 +158,57 @@
       padding-left: 0.35em;
     }
 
+    .inline-code-pill {
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.88em;
+      background: rgba(255, 255, 255, 0.11);
+      color: #e2e8f0;
+      padding: 2px 7px;
+      border-radius: 6px;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      margin: 0 2px;
+    }
+
+    .code-block-card {
+      background: #0b100e;
+      border: 1px solid rgba(255, 255, 255, 0.11);
+      border-radius: 16px;
+      overflow: hidden;
+      margin: 0.75em 0;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+    }
+
+    .code-block-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0.55rem 1rem;
+      background: rgba(255, 255, 255, 0.04);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      font-family: 'JetBrains Mono', ui-monospace, monospace;
+      font-size: 0.78rem;
+      color: #9cb3aa;
+    }
+
+    .code-block-pre {
+      margin: 0;
+      padding: 1rem 1.15rem;
+      overflow-x: auto;
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.88em;
+      line-height: 1.65;
+      color: #e5e7eb;
+      tab-size: 2;
+      white-space: pre;
+    }
+
+    .tok-comment { color: #6b7f78; font-style: italic; }
+    .tok-string { color: #4ade80; }
+    .tok-keyword { color: #f472b6; font-weight: 500; }
+    .tok-number { color: #38bdf8; }
+    .tok-fn { color: #c084fc; }
+    .tok-tag { color: #f87171; }
+
     /* Custom Scrollbar */
     ::-webkit-scrollbar {
       width: 8px;
@@ -199,6 +250,9 @@
         </button>
         <button id="btnSampleStory" type="button" class="px-4 py-2.5 rounded-full text-sm font-semibold bg-white/5 hover:bg-white/10 text-lime-200 border border-white/10 transition">
           Creative Sample
+        </button>
+        <button id="btnSampleCode" type="button" class="px-4 py-2.5 rounded-full text-sm font-semibold bg-white/5 hover:bg-white/10 text-cyan-200 border border-white/10 transition">
+          Code Sample
         </button>
       </div>
     </header>
@@ -589,7 +643,16 @@
     const SAMPLES = {
       tech: `Artificial intelligence and real-time analytics are transforming how modern financial platforms operate. NexusBank processed $22,350.50 in automated savings transfers this quarter, reducing manual reconciliation errors by 42%.\n\nBy combining neural keyword extraction with bright visual hierarchies, teams can scan dense product specs, quarterly revenue reports, and engineering postmortems in seconds instead of minutes.`,
       meeting: `Q4 Product Sync — December 3, 2026\n\n1. Launch ChromaText v2.0 with adaptive color intensity and five high-contrast neon palettes.\n2. Prioritize mobile responsiveness for narrow sidebars and touch sliders.\n3. Finalize benchmark metrics with Elena and Marcus before Friday's stakeholder review at 11:00 AM.`,
-      story: `At midnight, the glass conservatory above Kyoto glowed with emerald lanterns and violet reflections. Clara unfolded the weathered brass compass, tracing three shimmering constellations across the copper map while distant thunder rolled over the cedar hills.`
+      story: `At midnight, the glass conservatory above Kyoto glowed with emerald lanterns and violet reflections. Clara unfolded the weathered brass compass, tracing three shimmering constellations across the copper map while distant thunder rolled over the cedar hills.`,
+      code: `Step 1: Add the cursor set\nFind \`let PDF_T=null;\` and replace it with:\n\n\`\`\`js\nlet PDF_T=null;\nconst PDF_CUR=(()=>{
+  const INK="#111827";
+  // two-tone: white halo under a dark outline, so it reads on light and dark areas
+  const mk=(d,hx,hy,fb,extra="",fill="none")=>{
+    const svg=\`<svg xmlns='http://www.w3.org/2000/svg' width='32' height='32'>...</svg>\`;
+    return \`url("data:image/svg+xml,\${encodeURIComponent(svg)}") \${hx} \${hy}, \${fb}\`;
+  };
+  return { select: mk("M7 4V25", 7, 4, "default") };
+})();\n\`\`\``
     };
 
     const state = {
@@ -690,11 +753,29 @@
           inner += walk(c, listType, listIndex);
         });
 
-        const blockTags = new Set(['p', 'div', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'blockquote', 'pre', 'section', 'article', 'tr']);
+        if (tag === 'pre') {
+          const codeEl = node.querySelector('code');
+          let lang = '';
+          const cls = ((codeEl && codeEl.className) || node.className || '');
+          const m = cls.match(/language-([a-z0-9_+-]+)/i);
+          if (m) lang = m[1].toLowerCase();
+          // Strip ChatGPT's "Copy code" button text if present inside <pre>
+          const clone = node.cloneNode(true);
+          clone.querySelectorAll('button').forEach(b => b.remove());
+          const codeText = (clone.textContent || '').replace(/^\n+|\n+$/g, '');
+          if (!codeText) return '';
+          return '\n\n```' + lang + '\n' + codeText + '\n```\n\n';
+        }
+
+        if (tag === 'code') {
+          const txt = node.textContent || '';
+          return txt.includes('\n') ? txt : '`' + txt + '`';
+        }
+
+        const blockTags = new Set(['p', 'div', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'blockquote', 'section', 'article', 'tr']);
         if (blockTags.has(tag)) {
           const trimmed = inner.replace(/^\n+|\n+$/g, '');
           if (!trimmed) return '';
-          if (tag === 'pre') return '\n' + trimmed + '\n\n';
           return '\n' + trimmed + '\n\n';
         }
         return inner;
@@ -717,6 +798,215 @@
         h = Math.imul(h, 16777619);
       }
       return ((h >>> 0) % 10000) / 10000;
+    }
+
+    const LANG_HEADERS = new Set([
+      'js', 'javascript', 'ts', 'typescript', 'py', 'python', 'html', 'css', 'scss',
+      'json', 'bash', 'sh', 'shell', 'sql', 'java', 'cpp', 'c++', 'c', 'go', 'rust', 'php', 'ruby', 'xml', 'svg', 'jsx', 'tsx'
+    ]);
+
+    function looksLikeCodeLine(line) {
+      const t = line.trim();
+      if (!t) return false;
+      // Strong code starters & syntax
+      if (/^(?:const|let|var|function|async\s+function|class|def|import|export|from|return|if|else|elif|for|while|switch|case|try|catch|finally|throw|await|public|private|struct|interface|type)\b/.test(t)) {
+        // Avoid matching plain English sentences like "If you want..." unless it has code punctuation
+        if (/^(?:if|for|from|in|return|try|while|type|class)\b/i.test(t) && !/[=(){}\[\];<>:]/.test(t)) {
+          return false;
+        }
+        return true;
+      }
+      if (/^(?:\/\/|\/\*|\*\/|<!--|#include|#define)/.test(t)) return true;
+      if (/=>/.test(t)) return true;
+      if (/;\s*(?:\/\/.*)?$/.test(t) && /[=(){}\[\].]/.test(t)) return true;
+      if (/^[}\])]+[,;)]*\s*(?:\/\/.*)?$/.test(t)) return true;
+      if (/^<\/?[A-Za-z][A-Za-z0-9-]*(?:\s|>|\/>)/.test(t)) return true;
+      if (/^[A-Za-z_$][A-Za-z0-9_$.]*\s*=\s*[^=]/.test(t)) return true;
+      if (/^\s{2,}[A-Za-z0-9_$"']+\s*:\s*\S+/.test(line) && /[({\[",'\d]/.test(t)) return true;
+      if (/^\s{2,}(?:`|\.|[A-Za-z_$][A-Za-z0-9_$]*\()/.test(line)) return true;
+      return false;
+    }
+
+    function guessCodeLanguage(code) {
+      if (/\b(?:const|let|var|=>|document\.|window\.|console\.)\b/.test(code)) return 'javascript';
+      if (/\b(?:def |import |elif |print\(|None|True|False)\b/.test(code)) return 'python';
+      if (/<\/?(?:html|div|span|svg|head|body|script|style)\b/i.test(code)) return 'html';
+      if (/^\s*[.#]?[a-z-]+\s*\{[^}]*:[^}]+\}/m.test(code)) return 'css';
+      if (/^\s*\{[\s\S]*"[^"]+"\s*:/.test(code)) return 'json';
+      return 'code';
+    }
+
+    function detectUnfencedCodeBlocks(proseText) {
+      const lines = proseText.split('\n');
+      const out = [];
+      let i = 0;
+      let proseBuf = [];
+
+      function flushProse() {
+        if (proseBuf.length) {
+          out.push({ type: 'prose', text: proseBuf.join('\n') });
+          proseBuf = [];
+        }
+      }
+
+      while (i < lines.length) {
+        const line = lines[i];
+        const trimmed = line.trim();
+        const lowerTrim = trimmed.toLowerCase();
+
+        // Check if this line is a language header (e.g. "JavaScript", "js", "Python") right before code
+        if (LANG_HEADERS.has(lowerTrim) && i + 1 < lines.length && looksLikeCodeLine(lines[i + 1])) {
+          flushProse();
+          const lang = lowerTrim;
+          i++;
+          const codeLines = [];
+          while (i < lines.length) {
+            const cur = lines[i];
+            if (looksLikeCodeLine(cur)) {
+              codeLines.push(cur);
+              i++;
+            } else if (!cur.trim() && i + 1 < lines.length && looksLikeCodeLine(lines[i + 1])) {
+              codeLines.push(cur);
+              i++;
+            } else {
+              break;
+            }
+          }
+          out.push({ type: 'code', lang, code: codeLines.join('\n') });
+          continue;
+        }
+
+        // Check if a multi-line unfenced code block starts here (at least 2 consecutive code lines)
+        if (looksLikeCodeLine(line)) {
+          let j = i + 1;
+          let codeCount = 1;
+          const tempLines = [line];
+          while (j < lines.length) {
+            const cur = lines[j];
+            if (looksLikeCodeLine(cur)) {
+              codeCount++;
+              tempLines.push(cur);
+              j++;
+            } else if (!cur.trim() && j + 1 < lines.length && looksLikeCodeLine(lines[j + 1])) {
+              tempLines.push(cur);
+              j++;
+            } else {
+              break;
+            }
+          }
+          if (codeCount >= 2) {
+            flushProse();
+            const codeStr = tempLines.join('\n');
+            out.push({ type: 'code', lang: guessCodeLanguage(codeStr), code: codeStr });
+            i = j;
+            continue;
+          }
+        }
+
+        proseBuf.push(line);
+        i++;
+      }
+
+      flushProse();
+      return out;
+    }
+
+    // Split raw text into prose segments and code blocks (fenced ```lang...``` or unfenced multi-line code)
+    function splitTextSegments(rawText) {
+      const normalized = rawText.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+      const fencedSegments = [];
+      const fenceRegex = /```([a-zA-Z0-9_+-]*)[ \t]*\n([\s\S]*?)```/g;
+      let lastIndex = 0;
+      let match;
+
+      while ((match = fenceRegex.exec(normalized)) !== null) {
+        if (match.index > lastIndex) {
+          fencedSegments.push({ type: 'prose', text: normalized.slice(lastIndex, match.index) });
+        }
+        const codeBody = match[2].replace(/\n$/, '');
+        fencedSegments.push({
+          type: 'code',
+          lang: (match[1] || guessCodeLanguage(codeBody)).toLowerCase(),
+          code: codeBody
+        });
+        lastIndex = fenceRegex.lastIndex;
+      }
+
+      if (lastIndex < normalized.length) {
+        fencedSegments.push({ type: 'prose', text: normalized.slice(lastIndex) });
+      }
+
+      // Also detect unfenced code blocks inside any remaining prose segments
+      const finalSegments = [];
+      fencedSegments.forEach(seg => {
+        if (seg.type === 'code') {
+          finalSegments.push(seg);
+        } else {
+          finalSegments.push(...detectUnfencedCodeBlocks(seg.text));
+        }
+      });
+      return finalSegments;
+    }
+
+    function escapeHtml(str) {
+      return str
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+    }
+
+    function highlightCodeSyntax(code) {
+      const tokenRegex = /(\/\/.*$|\/\*[\s\S]*?\*\/|#.*$|`(?:\\.|[^`\\])*`|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\b(?:const|let|var|function|return|if|else|for|while|import|from|export|default|class|def|async|await|try|catch|new|true|false|null|undefined|None|True|False)\b|\b\d+(?:\.\d+)?\b|\b[A-Za-z_$][A-Za-z0-9_$]*(?=\s*\())/gm;
+      let out = '';
+      let last = 0;
+      let m;
+      while ((m = tokenRegex.exec(code)) !== null) {
+        if (m.index > last) {
+          out += escapeHtml(code.slice(last, m.index));
+        }
+        const tok = m[0];
+        let cls = 'tok-fn';
+        if (tok.startsWith('//') || tok.startsWith('/*') || tok.startsWith('#')) cls = 'tok-comment';
+        else if (tok.startsWith('"') || tok.startsWith("'") || tok.startsWith('`')) cls = 'tok-string';
+        else if (/^\d/.test(tok)) cls = 'tok-number';
+        else if (/^(?:const|let|var|function|return|if|else|for|while|import|from|export|default|class|def|async|await|try|catch|new|true|false|null|undefined|None|True|False)$/.test(tok)) cls = 'tok-keyword';
+        out += `<span class="${cls}">${escapeHtml(tok)}</span>`;
+        last = tokenRegex.lastIndex;
+      }
+      if (last < code.length) {
+        out += escapeHtml(code.slice(last));
+      }
+      return out;
+    }
+
+    function createCodeBlockElement(seg) {
+      const card = document.createElement('div');
+      card.className = 'code-block-card';
+
+      const header = document.createElement('div');
+      header.className = 'code-block-header';
+
+      const langSpan = document.createElement('span');
+      langSpan.textContent = seg.lang || 'code';
+
+      const copyBtn = document.createElement('button');
+      copyBtn.type = 'button';
+      copyBtn.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium bg-white/5 hover:bg-white/15 text-slate-200 border border-white/10 transition';
+      copyBtn.innerHTML = 'Copy';
+      copyBtn.addEventListener('click', () => {
+        copyToClipboard(seg.code, 'Code copied!');
+      });
+
+      header.appendChild(langSpan);
+      header.appendChild(copyBtn);
+
+      const pre = document.createElement('pre');
+      pre.className = 'code-block-pre';
+      pre.innerHTML = highlightCodeSyntax(seg.code);
+
+      card.appendChild(header);
+      card.appendChild(pre);
+      return card;
     }
 
     // Analyze text and score every word from 0.01 to 1.0
@@ -935,7 +1225,9 @@
     }
 
     function renderOutput() {
-      const analysis = analyzeText(state.text);
+      const segments = splitTextSegments(state.text);
+      const proseOnlyText = segments.filter(sg => sg.type === 'prose').map(sg => sg.text).join('\n');
+      const analysis = analyzeText(proseOnlyText);
       state.tokens = analysis.tokens;
       state.topKeywords = analysis.topKeywords;
 
@@ -946,7 +1238,7 @@
       intensityValue.textContent = `${state.intensity}%`;
       intensityTierBadge.textContent = getIntensityLabel(state.intensity);
 
-      if (totalWords === 0) {
+      if (totalWords === 0 && !segments.some(sg => sg.type === 'code')) {
         highlightedOutput.innerHTML = '<span class="text-slate-500 italic">Paste or type some text on the left to see bright word highlights appear here...</span>';
         highlightedRatioBadge.textContent = '0 / 0 words';
         topKeywordsContainer.innerHTML = '<span class="text-xs text-slate-500">No keywords yet</span>';
@@ -977,86 +1269,114 @@
         return div;
       }
 
-      // Group tokens into explicit lines so spacing, indentation, and blank lines render faithfully
-      const lines = [[]];
-      analysis.tokens.forEach((token, idx) => {
-        if (token.isSpace && token.raw.includes('\n')) {
-          const normalized = token.raw.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
-          const segs = normalized.split('\n');
-          segs.forEach((seg, sIdx) => {
-            if (seg) {
-              lines[lines.length - 1].push({ isSpace: true, raw: seg });
-            }
-            if (sIdx < segs.length - 1) {
-              lines.push([]);
-            }
-          });
-        } else {
-          lines[lines.length - 1].push({ ...token, origIdx: idx });
-        }
-      });
+      // Build a lookup of scored tokens from proseOnlyText so we can render prose segments & code blocks cleanly
+      let globalProseTokenCursor = 0;
 
-      lines.forEach((lineTokens) => {
-        const lineText = lineTokens.map(t => t.raw).join('');
-        if (!lineText.trim()) {
-          const blank = document.createElement('div');
-          blank.className = 'highlight-blank-line';
-          fragment.appendChild(blank);
-          return;
-        }
-
-        const lineDiv = createLineDiv(lineText);
-
-        lineTokens.forEach((token) => {
-          if (token.isSpace) {
-            lineDiv.appendChild(document.createTextNode(token.raw.replace(/\t/g, '    ')));
+      function renderProseSegment(proseText) {
+        const lines = proseText.split('\n');
+        lines.forEach((lineText) => {
+          if (!lineText.trim()) {
+            const blank = document.createElement('div');
+            blank.className = 'highlight-blank-line';
+            fragment.appendChild(blank);
             return;
           }
 
-          const idx = token.origIdx;
-          const isHighlighted = state.intensity === 100 || (state.intensity > 0 && token.rank < targetHighlightCount);
-          const span = document.createElement('span');
-          span.textContent = token.raw;
-          span.dataset.tokenIdx = idx;
-          span.dataset.cleanLower = token.lower;
+          const lineDiv = createLineDiv(lineText);
+          // Split line into inline code (`...`) and regular prose chunks
+          const inlineParts = lineText.split(/(`[^`]+`)/g);
 
-          if (isHighlighted) {
-            highlightedCount++;
-            const colorObj = getColorForToken(token, palette, flowIdx++, targetHighlightCount);
-            token.assignedColor = colorObj;
-
-            if (state.style === 'pill') {
-              span.className = 'word-token highlighted-pill';
-              span.style.backgroundColor = colorObj.bg;
-              span.style.color = colorObj.text;
-            } else if (state.style === 'underline') {
-              span.className = 'word-token highlighted-underline';
-              span.style.borderBottomColor = colorObj.bg;
-              span.style.backgroundColor = `${colorObj.bg}22`;
-              span.style.color = '#ffffff';
-            } else {
-              span.className = 'word-token highlighted-text';
-              span.style.color = colorObj.bg;
+          inlineParts.forEach((chunk) => {
+            if (!chunk) return;
+            if (chunk.startsWith('`') && chunk.endsWith('`') && chunk.length >= 2) {
+              const codePill = document.createElement('code');
+              codePill.className = 'inline-code-pill';
+              codePill.textContent = chunk.slice(1, -1);
+              lineDiv.appendChild(codePill);
+              // Advance prose cursor for any non-space words inside the inline code so cursor stays aligned
+              const innerParts = chunk.split(/(\s+)/).filter(p => p && !/^\s+$/.test(p));
+              globalProseTokenCursor += innerParts.length;
+              return;
             }
-          } else {
-            token.assignedColor = null;
-            span.className = 'word-token text-slate-300/80 hover:text-white';
-          }
 
-          if (state.selectedTokenIndex === idx) {
-            span.classList.add('active-selected');
-          }
+            const wordParts = chunk.split(/(\s+)/);
+            wordParts.forEach((wp) => {
+              if (!wp) return;
+              if (/^\s+$/.test(wp)) {
+                lineDiv.appendChild(document.createTextNode(wp.replace(/\t/g, '    ')));
+                return;
+              }
 
-          span.addEventListener('click', () => {
-            state.selectedTokenIndex = idx;
-            showWordInspector(token);
-            renderOutput();
+              // Find matching non-space token from analysis
+              while (globalProseTokenCursor < analysis.tokens.length && analysis.tokens[globalProseTokenCursor].isSpace) {
+                globalProseTokenCursor++;
+              }
+              const idx = globalProseTokenCursor;
+              const token = analysis.tokens[idx] || {
+                isSpace: false,
+                raw: wp,
+                clean: wp,
+                lower: wp.toLowerCase(),
+                freq: 1,
+                score: 0.4,
+                rank: totalWords,
+                reason: 'Word'
+              };
+              globalProseTokenCursor++;
+
+              const isHighlighted = state.intensity === 100 || (state.intensity > 0 && token.rank < targetHighlightCount);
+              const span = document.createElement('span');
+              span.textContent = wp;
+              span.dataset.tokenIdx = idx;
+              span.dataset.cleanLower = token.lower;
+
+              if (isHighlighted) {
+                highlightedCount++;
+                const colorObj = getColorForToken(token, palette, flowIdx++, targetHighlightCount);
+                token.assignedColor = colorObj;
+
+                if (state.style === 'pill') {
+                  span.className = 'word-token highlighted-pill';
+                  span.style.backgroundColor = colorObj.bg;
+                  span.style.color = colorObj.text;
+                } else if (state.style === 'underline') {
+                  span.className = 'word-token highlighted-underline';
+                  span.style.borderBottomColor = colorObj.bg;
+                  span.style.backgroundColor = `${colorObj.bg}22`;
+                  span.style.color = '#ffffff';
+                } else {
+                  span.className = 'word-token highlighted-text';
+                  span.style.color = colorObj.bg;
+                }
+              } else {
+                token.assignedColor = null;
+                span.className = 'word-token text-slate-300/80 hover:text-white';
+              }
+
+              if (state.selectedTokenIndex === idx) {
+                span.classList.add('active-selected');
+              }
+
+              span.addEventListener('click', () => {
+                state.selectedTokenIndex = idx;
+                showWordInspector(token);
+                renderOutput();
+              });
+
+              lineDiv.appendChild(span);
+            });
           });
 
-          lineDiv.appendChild(span);
+          fragment.appendChild(lineDiv);
         });
+      }
 
-        fragment.appendChild(lineDiv);
+      segments.forEach((seg) => {
+        if (seg.type === 'code') {
+          fragment.appendChild(createCodeBlockElement(seg));
+        } else {
+          renderProseSegment(seg.text);
+        }
       });
 
       highlightedOutput.innerHTML = '';
@@ -1231,6 +1551,14 @@
 
     document.getElementById('btnSampleStory').addEventListener('click', () => {
       state.text = SAMPLES.story;
+      textInput.value = state.text;
+      state.selectedTokenIndex = null;
+      wordInspector.classList.add('hidden');
+      renderOutput();
+    });
+
+    document.getElementById('btnSampleCode').addEventListener('click', () => {
+      state.text = SAMPLES.code;
       textInput.value = state.text;
       state.selectedTokenIndex = null;
       wordInspector.classList.add('hidden');
